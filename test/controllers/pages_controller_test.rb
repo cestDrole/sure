@@ -63,6 +63,54 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "account", @user.reload.cashflow_sankey_group_by
   end
 
+  test "update_preferences saves the outflows donut level and ignores unknown ones" do
+    assert_equal "categories", @user.outflows_donut_level
+
+    patch "/dashboard/preferences", params: { preferences: { outflows_donut_level: "subcategories" } }
+    assert_response :see_other
+    assert_equal "subcategories", @user.reload.outflows_donut_level
+
+    patch "/dashboard/preferences", params: { preferences: { outflows_donut_level: "merchants" } }
+    assert_equal "subcategories", @user.reload.outflows_donut_level
+  end
+
+  test "outflows donut lists subcategories at the subcategory level" do
+    parent_category = @family.categories.create!(name: "Everyday", color: "#FF5733")
+    bills = @family.categories.create!(name: "Bills", parent: parent_category)
+    travel = @family.categories.create!(name: "Travel", parent: parent_category)
+    create_transaction(account: @family.accounts.first, name: "Power", amount: 120, category: bills)
+    create_transaction(account: @family.accounts.first, name: "Train", amount: 80, category: travel)
+    create_transaction(account: @family.accounts.first, name: "Misc", amount: 10, category: parent_category)
+
+    get root_path
+    assert_response :ok
+    segments = outflows_donut_segments
+    assert_includes segments.map { |segment| segment["name"] }, "Everyday"
+    assert_not_includes segments.map { |segment| segment["name"] }, "Bills"
+    assert_select "#outflows-donut-section button[name='preferences[outflows_donut_level]']", count: 2
+
+    @user.update_dashboard_preferences({ "outflows_donut_level" => "subcategories" })
+    get root_path
+    assert_response :ok
+    segments = outflows_donut_segments
+    assert_includes segments.map { |segment| segment["name"] }, "Bills"
+    assert_includes segments.map { |segment| segment["name"] }, "Travel"
+    assert_includes segments.map { |segment| segment["name"] }, I18n.t("pages.dashboard.outflows_donut.parent_remainder", name: "Everyday")
+    assert_not_includes segments.map { |segment| segment["name"] }, "Everyday"
+    everyday_colors = segments.select { |segment| [ bills.id, travel.id, "#{parent_category.id}_direct" ].include?(segment["id"]) }.map { |segment| segment["color"] }
+    assert_equal 3, everyday_colors.uniq.size
+  end
+
+  test "outflows donut hides the level toggle when the family has no subcategories" do
+    @family.categories.where.not(parent_id: nil).destroy_all
+    category = @family.categories.create!(name: "Groceries", color: "#33FF57")
+    create_transaction(account: @family.accounts.first, name: "Shop", amount: 40, category: category)
+
+    get root_path
+    assert_response :ok
+    assert_select "#outflows-donut-section button[name='preferences[outflows_donut_level]']", count: 0
+  end
+
   test "update_preferences persists dashboard section width" do
     patch "/dashboard/preferences", params: {
       preferences: { dashboard_section_layout: { cashflow_sankey: { col_span: "single" } } }
@@ -1337,5 +1385,10 @@ class PagesControllerTest < ActionDispatch::IntegrationTest
 
     def money_text(amount)
       ApplicationController.helpers.format_money(Money.new(amount, @family.currency))
+    end
+
+    def outflows_donut_segments
+      chart = css_select("#outflows-donut-section [data-controller='donut-chart']").first
+      JSON.parse(chart["data-donut-chart-segments-value"])
     end
 end

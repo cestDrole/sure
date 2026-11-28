@@ -95,6 +95,10 @@ pl:
         title: Brak kont
       outflows_donut:
         categories: Kategorie
+        level_categories: Kategorie
+        level_label: Pokaż
+        level_subcategories: Podkategorie
+        parent_remainder: "%{name} (pozostałe)"
         title: Wydatki
         total_outflows: Łączne wydatki
         value: Wartość
