@@ -132,6 +132,10 @@ en:
         categories: "Categories"
         value: "Value"
         weight: "Weight"
+        level_label: "Show"
+        level_categories: "Categories"
+        level_subcategories: "Subcategories"
+        parent_remainder: "%{name} (other)"
       investment_summary:
         title: "Investments"
         total_return: "Total Return"

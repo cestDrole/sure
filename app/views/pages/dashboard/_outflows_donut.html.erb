@@ -1,5 +1,24 @@
-<%# locals: (outflows_data:, period:) %>
+<%# locals: (outflows_data:, period:, level: "categories", level_toggle: false) %>
 <div id="outflows-donut-section" class="@container">
+  <% if level_toggle %>
+    <%# Same preferences endpoint as the Sankey grouping; the HTML response
+        redirects back so the widget re-renders at the chosen level. %>
+    <%= form_with url: dashboard_preferences_path, method: :patch, class: "px-4 pb-4 flex flex-wrap items-center justify-end gap-2" do %>
+      <span class="text-xs text-secondary"><%= t("pages.dashboard.outflows_donut.level_label") %></span>
+      <%= render DS::SegmentedControl.new(aria_label: t("pages.dashboard.outflows_donut.level_label")) do |sc| %>
+        <% User::OUTFLOWS_DONUT_LEVELS.each do |option| %>
+          <% sc.with_segment(
+               t("pages.dashboard.outflows_donut.level_#{option}"),
+               active: level == option,
+               type: "submit",
+               name: "preferences[outflows_donut_level]",
+               value: option,
+               class: "text-xs"
+             ) %>
+        <% end %>
+      <% end %>
+    <% end %>
+  <% end %>
   <div class="px-4">
     <div class="flex flex-col @2xl:flex-row gap-8 items-center">
       <!-- Donut Chart -->

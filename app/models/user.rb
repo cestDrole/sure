@@ -727,6 +727,14 @@ class User < ApplicationRecord
     CASHFLOW_SANKEY_GROUPINGS.include?(group_by) ? group_by : "category"
   end
 
+  OUTFLOWS_DONUT_LEVELS = %w[categories subcategories].freeze
+
+  # Outflows donut: top-level categories (default) or split into subcategories.
+  def outflows_donut_level
+    level = preferences&.dig("outflows_donut_level")
+    OUTFLOWS_DONUT_LEVELS.include?(level) ? level : "categories"
+  end
+
   # Per-widget column-span override ("single" | "full"); nil = use default.
   def dashboard_section_width(section_key)
     preferences&.dig("dashboard_section_layout", section_key, "col_span")

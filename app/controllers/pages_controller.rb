@@ -137,6 +137,7 @@ class PagesController < ApplicationController
         permitted["dashboard_section_layout"] = prefs[:dashboard_section_layout].to_unsafe_h if prefs[:dashboard_section_layout].respond_to?(:to_unsafe_h)
         permitted["cashflow_sankey_group_by"] = prefs[:cashflow_sankey_group_by] if User::CASHFLOW_SANKEY_GROUPINGS.include?(prefs[:cashflow_sankey_group_by])
         permitted["cashflow_preview_enabled"] = ActiveModel::Type::Boolean.new.cast(prefs[:cashflow_preview_enabled]) if prefs.key?(:cashflow_preview_enabled)
+        permitted["outflows_donut_level"] = prefs[:outflows_donut_level] if User::OUTFLOWS_DONUT_LEVELS.include?(prefs[:outflows_donut_level])
       end
     end
 
@@ -213,13 +214,16 @@ class PagesController < ApplicationController
           }
         },
         "outflows_donut" => -> {
-          outflows_data = build_outflows_donut_data(dashboard_net_totals)
+          level = Current.user.outflows_donut_level
+          outflows_data = level == "subcategories" ? build_subcategory_outflows_donut_data : build_outflows_donut_data(dashboard_net_totals)
+          # The toggle stays while the subcategory level is on, so it can always be switched back.
+          level_toggle = level == "subcategories" || Current.family.categories.where.not(parent_id: nil).exists?
           {
             key: "outflows_donut",
             title: "pages.dashboard.outflows_donut.title",
             partial: "pages/dashboard/outflows_donut",
             layout: section_layout("outflows_donut"),
-            locals: { outflows_data: outflows_data, period: @period },
+            locals: { outflows_data: outflows_data, period: @period, level: level, level_toggle: level_toggle },
             visible: @accounts.any? && outflows_data[:categories].present?,
             collapsible: true
           }
@@ -570,6 +574,30 @@ class PagesController < ApplicationController
         end
 
       { categories: categories, total: total.to_f.round(2), currency: net_totals.currency, currency_symbol: currency_symbol }
+    end
+
+    def build_subcategory_outflows_donut_data
+      breakdown = IncomeStatement::SubcategoryOutflows.new(dashboard_income_statement, period: @period)
+      total = breakdown.total
+      currency = Current.family.currency
+
+      categories = breakdown.rows.map do |row|
+        category = row.category
+        clickable = !category.other_investments?
+        {
+          id: row.key,
+          name: row.parent_remainder ? t("pages.dashboard.outflows_donut.parent_remainder", name: category.name) : category.name,
+          filter_value: clickable ? category.filter_value : nil,
+          amount: row.amount.to_f.round(2),
+          currency: currency,
+          percentage: total.zero? ? 0 : (row.amount / total * 100).to_f.round(1),
+          color: row.color,
+          icon: category.lucide_icon,
+          clickable: clickable
+        }
+      end
+
+      { categories: categories, total: total.to_f.round(2), currency: currency, currency_symbol: Money::Currency.new(currency).symbol }
     end
 
     def money_flow_month_param
